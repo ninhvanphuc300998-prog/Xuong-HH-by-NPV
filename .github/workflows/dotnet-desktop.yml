@@ -9,10 +9,6 @@ jobs:
   build:
     runs-on: windows-latest
 
-    defaults:
-      run:
-        working-directory: ./files
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -22,19 +18,30 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install dependencies
-        run: npm install
-
-      - name: Build Desktop App
+      - name: Install and Build Desktop App
         run: |
+          $pkg = Get-ChildItem -Recurse -Filter package.json | Where-Object { $_.FullName -notmatch "node_modules" } | Select-Object -First 1
+          if (-not $pkg) {
+            Write-Error "Khong tim thay file package.json trong repository!"
+            exit 1
+          }
+          $appDir = $pkg.DirectoryName
+          Write-Host "Da tim thay du an tai: $appDir"
+          Set-Location $appDir
+
+          npm install
           npm run build --if-present
           npm run dist --if-present
+
           if (!(Test-Path "dist")) {
-            npx electron-packager . XuongHoatHinh --platform=win32 --arch=x64 --out=dist --overwrite
+            npx --yes electron-packager . XuongHoatHinh --platform=win32 --arch=x64 --out=dist --overwrite
           }
+          
+          New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\final_output"
+          Copy-Item -Path "dist\*" -Destination "$env:GITHUB_WORKSPACE\final_output" -Recurse
 
       - name: Upload Desktop App
         uses: actions/upload-artifact@v4
         with:
           name: XuongHoatHinh-Windows
-          path: files/dist/**/*
+          path: final_output/**/*
